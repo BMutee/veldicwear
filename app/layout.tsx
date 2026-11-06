@@ -135,6 +135,12 @@ export default async function RootLayout({
       data-currency-source={viewerCurrencySource}
       className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="description" content={DESCRIPTION_FALLBACK} />
+        <meta name="theme-color" content="#F3F7FC" />
+      </head>
       <body className="min-h-screen bg-bone text-ink antialiased">
         {!hideUI && <AnnouncementBar announcement={announcement} />}
         {!hideUI && (
