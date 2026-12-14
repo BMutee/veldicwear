@@ -1,24 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Veldic Wear
 
-## Getting Started
+Next.js storefront and admin dashboard with PostgreSQL, Prisma, Stripe Checkout and CJ fulfillment.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Use Node.js 24 and npm. Copy the variable names in `.env.example` into a private
+`.env` and configure a separate development database and test services.
+Never use a live store database for local tests.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Run `npm ci` to install packages and generate Prisma Client.
+2. Run `npx prisma migrate deploy` against the development database.
+3. Start the app with `npm run dev` and open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Order checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Run `npm test` for isolated regression tests. These use simulated database
+operations and do not place orders or send email. The separate CJ integration
+scripts can contact external services. Keep those out of automated unit tests.
+
+Run `npx tsc --noEmit` and `npm run build` before releasing.
+See [deployment instructions](DEPLOYMENT.md) for database changes and order recovery.
 
 ## Architecture notes
 

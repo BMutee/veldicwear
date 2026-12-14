@@ -79,19 +79,11 @@ export async function validateCoupon(code: string, subtotal: number): Promise<Co
  * one request can increment at a time, and the WHERE condition prevents
  * exceeding maxUses.
  */
-export async function incrementCouponUsage(code: string): Promise<boolean> {
-  try {
-    const result = await prisma.$executeRawUnsafe(
-      `UPDATE "Coupon"
-       SET "usedCount" = "usedCount" + 1
-       WHERE "code" = $1
-         AND "active" = true
-         AND ("maxUses" = 0 OR "usedCount" < "maxUses")`,
-      code,
-    );
-    return result > 0;
-  } catch (error) {
-    console.error("Failed to increment coupon usage:", error);
-    return false;
-  }
+export async function incrementCouponUsage(code: string, db: Pick<typeof prisma, "$executeRaw"> = prisma) {
+  const count = await db.$executeRaw`
+    UPDATE "Coupon" SET "usedCount" = "usedCount" + 1
+    WHERE "code" = ${code} AND "active" = true
+      AND ("maxUses" = 0 OR "usedCount" < "maxUses")
+  `;
+  return count > 0;
 }

@@ -193,6 +193,9 @@ model Order {
 
   userId          String?
   stripeSessionId String? @unique
+  confirmationClaimedAt DateTime?
+  confirmationSentAt DateTime?
+  shippingProtectionAmount Float?
 
   currency         Currency @default(USD)
   exchangeRateUsed Decimal? @db.Decimal(18, 6)

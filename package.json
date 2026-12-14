@@ -11,6 +11,7 @@
     "migrate:breakpoint-styles": "tsx scripts/migrate-breakpoint-styles.ts",
     "postinstall": "prisma generate",
     "cj:server": "node server.js",
+    "test": "node --test tests/order-processing.test.mjs",
     "test:auth": "node tests/test-auth.js",
     "sync:products": "node tests/sync-products.js",
     "test:order": "node tests/test-order.js"

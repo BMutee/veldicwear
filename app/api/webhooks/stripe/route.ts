@@ -1,3 +1,4 @@
+import { confirmByEmail } from "@/lib/confirm-by-email";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Only handle completed checkout sessions
-    if (event.type !== "checkout.session.completed") {
+    if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") {
       return NextResponse.json({ received: true });
     }
 
@@ -47,6 +48,11 @@ export async function POST(request: NextRequest) {
 
     // Create order using the shared helper — idempotent via stripeSessionId check
     const result = await createOrderFromStripeSession(session);
+
+    // Ask Stripe to retry if a browser request still owns the email claim.
+    if ((await confirmByEmail(result.order)) === null) {
+      return NextResponse.json({ pending: true }, { status: 503 });
+    }
 
     if (result.created) {
       console.log(`Webhook: Order ${result.orderNumber} created from session ${session.id}`);

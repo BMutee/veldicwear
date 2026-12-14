@@ -4,6 +4,34 @@ Your codebase is configured to deploy on Vercel (via `vercel.json`). Netlify has
 
 ---
 
+## Order processing release
+
+Before deploying the application, back up the target database, check
+`npx prisma migrate status` and review all pending migrations. Apply
+`npx prisma migrate deploy` before switching traffic. Migration
+`20261214000000_order_confirmation` adds nullable columns for email claims,
+delivery timestamps and shipping protection amounts. Regenerate the Prisma
+client during installation. Existing orders are not backfilled.
+
+In a staging environment, verify a USD and a CAD test checkout. Check the
+order's currency, shipping protection, inventory and confirmation. Confirm
+that webhook retries and success page reloads leave the quantities unchanged.
+Configure Stripe to deliver completed checkout sessions to
+`/api/webhooks/stripe`. Keep test payments isolated from live CJ fulfillment.
+
+### Recovery
+
+- Filter admin orders by **Inventory Review**. These payments settled but
+  inventory allocation failed. No stock was deducted. Reconcile every line,
+  update stock manually and resolve fulfillment or refund before changing status.
+- Check failed webhook deliveries against the Stripe session ID. Replaying an
+  event for a saved order reuses the order. A confirmation claim expires after
+  five minutes. Check provider delivery records before manually resending.
+- A missing product or ambiguous historical record needs manual reconciliation.
+  Review older CAD payments against Stripe before using historical USD reports.
+- CJ runs after the response. Check supplier records before manually retrying a
+  failed or interrupted fulfillment to avoid placing a duplicate supplier order.
+
 ## Vercel Deployment
 
 ### Option 1: Vercel Dashboard (Recommended)
@@ -12,7 +40,7 @@ Your codebase is configured to deploy on Vercel (via `vercel.json`). Netlify has
    ```bash
    git add .
    git commit -m "Deploy to Vercel"
-   git push origin main
+   git push origin master
    ```
 
 2. Connect to Vercel:

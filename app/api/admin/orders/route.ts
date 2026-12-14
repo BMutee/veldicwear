@@ -26,13 +26,23 @@ export async function GET(request: Request) {
     ];
   }
 
+  const page = Number(url.searchParams.get("page") ?? 1);
+  if (!Number.isInteger(page) || page < 1 || page > 1000000) {
+    return NextResponse.json({ error: "Invalid page" }, { status: 400 });
+  }
+  const size = 25;
   const orders = await prisma.order.findMany({
     where,
-    include: {
+    skip: (page - 1) * size,
+    take: size + 1,
+    select: {
+      id: true, orderNumber: true, firstName: true, lastName: true, email: true,
+      total: true, currency: true, status: true, hasShippingProtection: true,
+      cjFulfillmentStatus: true, createdAt: true,
       _count: { select: { items: true } },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 
-  return NextResponse.json(orders);
+  return NextResponse.json({ orders: orders.slice(0, size), hasNext: orders.length > size });
 }

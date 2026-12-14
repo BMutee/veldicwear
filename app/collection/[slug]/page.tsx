@@ -1,3 +1,4 @@
+import { storefrontProduct } from "@/lib/storefront-product";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -12,7 +13,7 @@ export default async function SingleCollectionPage({ params }: { params: Promise
     include: {
       products: {
         where: { active: true },
-        include: { variants: true, images: true },
+        select: storefrontProduct,
         orderBy: { createdAt: "desc" },
       },
     },

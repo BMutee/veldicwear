@@ -1,3 +1,4 @@
+import { storefrontProduct } from "@/lib/storefront-product";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import ProductGrid from "./ProductGrid";
@@ -50,7 +51,7 @@ export default async function FeaturedProducts({
         ? await prisma.product.findMany({
             take: needed,
             where: { active: true, id: { notIn: pinnedIds } },
-            include: { variants: true, images: true },
+            select: storefrontProduct,
             orderBy: { createdAt: "desc" },
           })
         : [];
@@ -60,7 +61,7 @@ export default async function FeaturedProducts({
     displayProducts = await prisma.product.findMany({
       take: MAX_FEATURED_PRODUCTS,
       where: { active: true },
-      include: { variants: true, images: true },
+      select: storefrontProduct,
       orderBy: { createdAt: "desc" },
     });
   }
@@ -120,6 +121,6 @@ export default async function FeaturedProducts({
 async function queryBlockProducts(ids: string[]) {
   return prisma.product.findMany({
     where: { id: { in: ids }, active: true },
-    include: { variants: true, images: true },
+    select: storefrontProduct,
   });
 }

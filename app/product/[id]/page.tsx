@@ -1,3 +1,4 @@
+import { storefrontProduct } from "@/lib/storefront-product";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import ProductClient from "@/components/ProductClient";
@@ -42,9 +43,7 @@ export default async function ProductPage({
       id: { not: product.id },
       active: true,
     },
-    include: {
-      variants: true,
-    },
+    select: storefrontProduct,
     orderBy: {
       createdAt: "desc",
     },

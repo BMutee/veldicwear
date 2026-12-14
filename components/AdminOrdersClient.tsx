@@ -17,6 +17,7 @@ type OrderSummary = {
   lastName: string;
   email: string;
   total: number;
+  currency: string;
   status: string;
   hasShippingProtection: boolean;
   cjFulfillmentStatus: string | null;
@@ -24,7 +25,7 @@ type OrderSummary = {
   _count: { items: number };
 };
 
-const STATUS_OPTIONS = ["all", "Ordered", "Processing", "Shipped", "Delivered", "Cancelled"];
+const STATUS_OPTIONS = ["all", "Inventory Review", "Ordered", "Processing", "Shipped", "Delivered", "Cancelled"];
 
 const CJ_STATUS_TONE: Record<string, "neutral" | "success" | "warning" | "danger"> = {
   pending: "warning",
@@ -41,6 +42,9 @@ const CJ_STATUS_LABELS: Record<string, string> = {
 };
 
 export default function AdminOrdersClient() {
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -48,30 +52,39 @@ export default function AdminOrdersClient() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    const timer = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
     return () => clearTimeout(timer);
   }, [search]);
 
   useEffect(() => {
+    const controller = new AbortController();
     // Async IIFE keeps setState calls out of the effect's synchronous body
     // (react-hooks/set-state-in-effect) while preserving reload-on-filter.
     void (async () => {
       setLoading(true);
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(page) });
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (debouncedSearch) params.set("search", debouncedSearch);
 
       try {
-        const res = await fetch(`/api/admin/orders?${params.toString()}`);
+        const res = await fetch(`/api/admin/orders?${params.toString()}`, { signal: controller.signal });
+        if (!res.ok) throw new Error("Orders unavailable");
         const data = await res.json();
-        setOrders(data);
+        if (controller.signal.aborted) return;
+        setOrders(data.orders);
+        setHasNext(data.hasNext);
+        setFailed(false);
       } catch {
+        if (controller.signal.aborted) return;
+        setFailed(true);
+        setHasNext(false);
         setOrders([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
-  }, [statusFilter, debouncedSearch]);
+    return () => controller.abort();
+  }, [statusFilter, debouncedSearch, page]);
 
   const columns: Column<OrderSummary>[] = [
     {
@@ -129,7 +142,7 @@ export default function AdminOrdersClient() {
       header: "Total",
       className: "text-right",
       headerClassName: "text-right",
-      render: (order) => <span className="font-medium text-ink">${order.total.toFixed(2)}</span>,
+      render: (order) => <span className="font-medium text-ink">{order.currency} ${order.total.toFixed(2)}</span>,
       sortValue: (order) => order.total,
     },
     {
@@ -169,12 +182,13 @@ export default function AdminOrdersClient() {
     <div className="space-y-6">
       <PageHeader
         title="Orders"
-        description={`${orders.length} total`}
+        description={`Page ${page} - sorting applies to this page`}
       />
 
       <DataTable
         columns={columns}
-        rows={orders}
+        rows={loading ? [] : orders}
+        pageSize={25}
         rowKey={(order) => order.id}
         searchPlaceholder="Search by email or order #…"
         emptyState={
@@ -183,7 +197,7 @@ export default function AdminOrdersClient() {
               <Spinner className="h-4 w-4" /> Loading orders…
             </span>
           ) : (
-            "No orders found."
+            failed ? "Could not load orders." : "No orders found."
           )
         }
         toolbar={
@@ -199,7 +213,7 @@ export default function AdminOrdersClient() {
                 <button
                   key={s}
                   type="button"
-                  onClick={() => setStatusFilter(s)}
+                  onClick={() => { setStatusFilter(s); setPage(1); }}
                   aria-pressed={statusFilter === s}
                   className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium capitalize transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss/40 ${
                     statusFilter === s
@@ -214,6 +228,11 @@ export default function AdminOrdersClient() {
           </div>
         }
       />
+      <nav aria-label="Order pages" className="flex justify-end gap-5">
+        <button disabled={loading || page === 1} className="disabled:opacity-40" onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {page}</span>
+        <button disabled={loading || !hasNext} className="disabled:opacity-40" onClick={() => setPage(page + 1)}>Next</button>
+      </nav>
     </div>
   );
 }
@@ -228,6 +247,7 @@ function pillTone(status: string): "neutral" | "success" | "warning" | "danger" 
     case "shipped":
     case "delivered":
       return "success";
+    case "inventory review":
     case "cancelled":
       return "danger";
     default:

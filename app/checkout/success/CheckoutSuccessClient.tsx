@@ -26,6 +26,8 @@ type OrderData = {
   address: string;
   postalCode: string;
   total: number;
+  currency: string;
+  shippingProtectionAmount: number | null;
   status: string;
   hasShippingProtection: boolean;
   items: OrderItem[];
@@ -33,10 +35,6 @@ type OrderData = {
   createdAt?: string;
 };
 
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-});
 
 export default function CheckoutSuccessClient() {
   const searchParams = useSearchParams();
@@ -114,6 +112,7 @@ export default function CheckoutSuccessClient() {
     );
   }
 
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: order.currency, currencyDisplay: "code" });
   const subtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const total = order.total;
   // Use the real order date (from the confirmation API) rather than "now" —
@@ -187,7 +186,13 @@ export default function CheckoutSuccessClient() {
             {order.hasShippingProtection && (
               <div className="flex justify-between">
                 <span className="text-[#5B6B85]">Shipping Protection</span>
-                <span className="text-[#1B2737]">$0.99</span>
+                <span className="text-[#1B2737]">{order.shippingProtectionAmount == null ? "Included" : money.format(order.shippingProtectionAmount)}</span>
+              </div>
+            )}
+            {(!order.hasShippingProtection || order.shippingProtectionAmount != null) && subtotal + (order.shippingProtectionAmount ?? 0) - total > 0.005 && (
+              <div className="flex justify-between">
+                <span>Discount</span>
+                <span>{money.format(total - subtotal - (order.shippingProtectionAmount ?? 0))}</span>
               </div>
             )}
             <div className="flex justify-between border-t border-[#1B2737]/10 pt-2 font-display text-lg font-bold">

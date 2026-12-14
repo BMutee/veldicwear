@@ -1,3 +1,4 @@
+import { storefrontProduct } from "@/lib/storefront-product";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import ProductGrid from "@/components/ProductGrid";
@@ -32,7 +33,7 @@ export default async function CollectionsIndexPage() {
 
   const allProducts = await prisma.product.findMany({
     where: { active: true },
-    include: { variants: true, images: true },
+    select: storefrontProduct,
     orderBy: { createdAt: "desc" },
     take: 12,
   });

@@ -1,16 +1,18 @@
+import { storefrontProduct } from "@/lib/storefront-product";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import ProductGrid from "@/components/ProductGrid";
 
-export default async function ShopPage() {
+export default async function ShopPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const input = Number((await searchParams).page);
+  const page = Number.isInteger(input) && input > 0 && input <= 1000000 ? input : 1;
+  const size = 24;
   const products = await prisma.product.findMany({
     where: { active: true },
-    include: {
-      variants: true,
-      images: true,
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
+    select: storefrontProduct,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * size,
+    take: size + 1,
   });
 
   return (
@@ -27,7 +29,14 @@ export default async function ShopPage() {
         </div>
 
         <div className="mt-10">
-          <ProductGrid products={products} />
+          <ProductGrid products={products.slice(0, size)} />
+          {(page > 1 || products.length > size) && (
+            <nav aria-label="Shop pages" className="mt-10 flex justify-center gap-6">
+              {page > 1 && <Link href={`/shop?page=${page - 1}`}>Previous</Link>}
+              <span aria-current="page">Page {page}</span>
+              {products.length > size && <Link href={`/shop?page=${page + 1}`}>Next</Link>}
+            </nav>
+          )}
         </div>
       </div>
     </main>

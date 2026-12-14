@@ -1,3 +1,4 @@
+import { asUsd } from "@/lib/order-processing";
 import { requireAdmin } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -70,8 +71,8 @@ export default async function AdminDashboardPage() {
   const last30 = ordersLast60Days.filter((o) => o.createdAt >= thirtyDaysAgo);
   const prev30 = ordersLast60Days.filter((o) => o.createdAt < thirtyDaysAgo);
 
-  const revenue30 = last30.reduce((s, o) => s + o.total, 0);
-  const revenuePrev30 = prev30.reduce((s, o) => s + o.total, 0);
+  const revenue30 = last30.reduce((s, o) => s + (asUsd(o.total, o) ?? 0), 0);
+  const revenuePrev30 = prev30.reduce((s, o) => s + (asUsd(o.total, o) ?? 0), 0);
   const revenueDelta =
     revenuePrev30 > 0 ? ((revenue30 - revenuePrev30) / revenuePrev30) * 100 : undefined;
 
@@ -90,7 +91,8 @@ export default async function AdminDashboardPage() {
         item.color
       );
       const costPrice = variant?.costPrice ?? null;
-      const itemRevenue = item.price * item.quantity;
+      const itemRevenue = asUsd(item.price * item.quantity, order);
+      if (itemRevenue === null) continue;
       if (costPrice != null && costPrice > 0) {
         trackedRevenue30 += itemRevenue;
         cost30 += costPrice * item.quantity;
@@ -109,7 +111,7 @@ export default async function AdminDashboardPage() {
   }
   for (const o of last30) {
     const key = o.createdAt.toISOString().slice(0, 10);
-    if (byDay.has(key)) byDay.set(key, (byDay.get(key) ?? 0) + o.total);
+    if (byDay.has(key)) byDay.set(key, (byDay.get(key) ?? 0) + (asUsd(o.total, o) ?? 0));
   }
   const revenueSeries = [...byDay.entries()].map(([iso, value]) => ({
     label: new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
@@ -135,7 +137,7 @@ export default async function AdminDashboardPage() {
     for (const item of o.items) {
       const entry = productSales.get(item.name) ?? { qty: 0, revenue: 0 };
       entry.qty += item.quantity;
-      entry.revenue += item.price * item.quantity;
+      entry.revenue += asUsd(item.price * item.quantity, o) ?? 0;
       productSales.set(item.name, entry);
     }
   }
@@ -154,9 +156,13 @@ export default async function AdminDashboardPage() {
     <div className="mx-auto max-w-6xl p-6 sm:p-8">
       <PageHeader
         title="Dashboard"
-        description="Store overview at a glance"
+        description="Revenue and profit in USD at checkout rates"
         action={<LinkButton href="/admin/cj">Import products</LinkButton>}
       />
+
+      {ordersLast60Days.some((o) => asUsd(o.total, o) === null) && (
+        <p role="status">Financial totals exclude orders without a recorded conversion rate.</p>
+      )}
 
       {/* KPI row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -274,6 +280,7 @@ export default async function AdminDashboardPage() {
                       lastName: string;
                       status: string;
                       total: number;
+                      currency: string;
                     }) => {
                       const meta = statusMeta(order.status);
                       return (
@@ -288,7 +295,7 @@ export default async function AdminDashboardPage() {
                           <td className="px-5 py-3">
                             <Badge tone={meta.tone}>{meta.label}</Badge>
                           </td>
-                          <td className="px-5 py-3 text-right font-medium text-ink">{money(order.total)}</td>
+                          <td className="px-5 py-3 text-right font-medium text-ink">{order.currency} {money(order.total)}</td>
                         </tr>
                       );
                     }

@@ -1,3 +1,4 @@
+import { storefrontProduct } from "@/lib/storefront-product";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -18,10 +19,7 @@ export async function GET(request: NextRequest) {
           { description: { contains: q, mode: "insensitive" } },
         ],
       },
-      include: {
-        variants: true,
-        images: true,
-      },
+      select: storefrontProduct,
       orderBy: { createdAt: "desc" },
     });
 

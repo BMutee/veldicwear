@@ -28,9 +28,8 @@ function getStripe(): Stripe {
     );
   }
 
-  const client = new Stripe(secretKey, {
-    apiVersion: "2026-07-29.dahlia",
-  });
+  // Use the API version matching the SDK pinned in package-lock.json.
+  const client = new Stripe(secretKey);
 
   if (process.env.NODE_ENV !== "production") {
     globalThis.__stripeClient = client;

@@ -1,3 +1,4 @@
+import type Stripe from "stripe";
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
     }
 
     for (const item of cart) {
-      if (!item.id || !item.size || typeof item.quantity !== "number" || item.quantity < 1) {
+      if (!item.id || !item.size || !Number.isSafeInteger(item.quantity) || item.quantity < 1) {
         return NextResponse.json(
           { error: `Invalid cart item: ${JSON.stringify(item)}` },
           { status: 400 },
@@ -52,15 +53,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (cart.length + (body.hasShippingProtection === true ? 1 : 0) > 100) {
+      return NextResponse.json({ error: "Too many checkout items. Split this cart into smaller orders." }, { status: 400 });
+    }
+
     const productIds = [...new Set(cart.map((item) => item.id))];
     const dbProducts: ProductWithVariants[] = await prisma.product.findMany({
-      where: { id: { in: productIds } },
+      where: { active: true, id: { in: productIds } },
       include: { variants: true },
     });
 
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
+    const requested = new Map<string, number>();
     const validatedItems: {
+      productId: string;
+      variantId: string;
       name: string;
       size: string;
       color?: string;
@@ -96,7 +104,9 @@ export async function POST(request: NextRequest) {
 
       const variant = match.variant;
 
-      if (variant.stock < item.quantity) {
+      const quantity = (requested.get(variant.id) ?? 0) + item.quantity;
+      requested.set(variant.id, quantity);
+      if (variant.stock < quantity) {
         return NextResponse.json(
           { error: `Not enough stock for "${dbProduct.name}" (${item.size}).` },
           { status: 400 },
@@ -104,9 +114,11 @@ export async function POST(request: NextRequest) {
       }
 
       validatedItems.push({
+        productId: dbProduct.id,
+        variantId: variant.id,
         name: `${dbProduct.name} (Size: ${item.size}${item.color ? `, Color: ${item.color}` : ""})`,
         size: item.size,
-        color: item.color,
+        color: variant.color ?? undefined,
         quantity: item.quantity,
         price: variant.price ?? dbProduct.price,
         image: dbProduct.image,
@@ -123,11 +135,12 @@ export async function POST(request: NextRequest) {
     const chargeCurrency = plan.chargeCurrency; // "USD" | "CAD"
     const stripeCurrency = chargeCurrency.toLowerCase(); // Stripe wants lowercase
 
-    const lineItems = validatedItems.map((item) => ({
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = validatedItems.map((item) => ({
       price_data: {
         currency: stripeCurrency,
         product_data: {
           name: item.name,
+          metadata: { productId: item.productId, variantId: item.variantId, size: item.size, color: item.color ?? "" },
           description: `Size: ${item.size}${item.color ? `, Color: ${item.color}` : ""}`,
           // Stripe only accepts fully-qualified http(s) URLs; the DB may store
           // relative paths (served via next/image locally), so filter those out.
@@ -245,9 +258,6 @@ export async function POST(request: NextRequest) {
         customer_phone: customerPhone,
         shipping_address: shippingAddress,
         shipping_json: shippingStructured,
-        cart_items: JSON.stringify(
-          cart.map((i) => ({ id: i.id, size: i.size, color: i.color ?? null, quantity: i.quantity })),
-        ),
         // ── Locked checkout-currency context ──
         // The rate is captured HERE and later written to Order.currency /
         // Order.exchangeRateUsed exactly once (at order creation). It is

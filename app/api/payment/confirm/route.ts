@@ -1,18 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
-import { sendOrderConfirmationEmail } from "@/lib/email";
+import { confirmByEmail } from "@/lib/confirm-by-email";
 import { auth } from "@/lib/auth-server";
 import { createOrderFromStripeSession } from "@/lib/createOrderFromStripeSession";
 import { createOrderTrackingToken } from "@/lib/order-tracking";
-import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
-  let sessionId: string | null = null;
-  let linkingUserId: string | null = null;
-
   try {
     const body = await request.json();
-    sessionId = body.sessionId;
+    const sessionId = body.sessionId;
 
     if (!sessionId || typeof sessionId !== "string") {
       return NextResponse.json(
@@ -51,37 +47,16 @@ export async function POST(request: NextRequest) {
     // Pass as linkingUserId so createOrderFromStripeSession has a fallback
     // when Stripe session metadata lacks user info.
     const authSession = await auth.api.getSession({ headers: request.headers });
-    linkingUserId = authSession?.user?.id ?? null;
+    const linkingUserId = authSession?.user?.id ?? null;
 
     // Use shared helper — idempotent via stripeSessionId check
     const result = await createOrderFromStripeSession(session, linkingUserId);
     const trackingToken = createOrderTrackingToken(result.order.id);
 
-    // Attempt to send confirmation email — whether or not this request created the order.
-    // The webhook may have created it first (race condition), in which case result.created
-    // is false but the customer still deserves a confirmation.
-    let emailSent = false;
-    if (result.emailAddress) {
-      try {
-        await sendOrderConfirmationEmail({
-          to: result.emailAddress,
-          orderId: result.order.id,
-          orderNumber: result.orderNumber,
-          orderTotal: result.orderTotal,
-          trackingToken,
-          items: result.items.map((item: { name: string; size: string; color?: string | null; quantity: number; price: number }) => ({
-            name: item.name,
-            size: item.size,
-            color: item.color ?? undefined,
-            quantity: item.quantity,
-            price: item.price,
-          })),
-        });
-        emailSent = true;
-      } catch (emailError) {
-        console.error("Failed to send confirmation email", emailError);
-      }
-    }
+    const emailSent = await confirmByEmail(result.order).catch(() => {
+      console.error("Order confirmation email failed", result.order.id);
+      return false;
+    });
 
     return NextResponse.json({
       orderId: result.order.id,
@@ -104,6 +79,8 @@ export async function POST(request: NextRequest) {
         address: result.order.address,
         postalCode: result.order.postalCode,
         total: result.order.total,
+        currency: result.order.currency,
+        shippingProtectionAmount: result.order.shippingProtectionAmount,
         status: result.order.status,
         hasShippingProtection: result.order.hasShippingProtection,
         createdAt: result.order.createdAt,
@@ -116,29 +93,7 @@ export async function POST(request: NextRequest) {
         })),
       },
     });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "Unable to confirm order.";
-
-    // Race safeguard: if the webhook created the order before us (unique
-    // constraint violation on stripeSessionId), try to link it now.
-    if (msg.includes("Unique constraint") || msg.includes("stripeSessionId")) {
-      try {
-        const existing = await prisma.order.findFirst({
-          where: { stripeSessionId: sessionId },
-        });
-        if (existing && !existing.userId && linkingUserId) {
-          await prisma.order.update({
-            where: { id: existing.id },
-            data: { userId: linkingUserId },
-          });
-          console.log(`Confirm fallback: linked order ${existing.orderNumber} to user ${linkingUserId}`);
-        }
-      } catch { /* best-effort */ }
-    }
-
-    return NextResponse.json(
-      { error: msg },
-      { status: 500 },
-    );
+  } catch {
+    return NextResponse.json({ error: "Unable to confirm order." }, { status: 500 });
   }
 }

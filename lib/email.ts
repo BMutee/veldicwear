@@ -181,6 +181,7 @@ export async function sendOrderConfirmationEmail(options: {
   orderId: string;
   orderNumber: string;
   orderTotal: number;
+  currency: string;
   trackingToken: string;
   items: Array<{ name: string; size: string; color?: string | null; quantity: number; price: number }>;
 }) {
@@ -191,7 +192,7 @@ export async function sendOrderConfirmationEmail(options: {
   const itemRows = items
     .map(
       (item) =>
-        `<tr><td style="padding: 8px; border: 1px solid #ddd">${item.name}</td><td style="padding: 8px; border: 1px solid #ddd">${item.size}</td><td style="padding: 8px; border: 1px solid #ddd">${item.color ?? "—"}</td><td style="padding: 8px; border: 1px solid #ddd">${item.quantity}</td><td style="padding: 8px; border: 1px solid #ddd">$${(item.price * item.quantity).toFixed(2)}</td></tr>`
+        `<tr><td style="padding: 8px; border: 1px solid #ddd">${escapeHtml(item.name)}</td><td style="padding: 8px; border: 1px solid #ddd">${escapeHtml(item.size)}</td><td style="padding: 8px; border: 1px solid #ddd">${escapeHtml(item.color ?? "-")}</td><td style="padding: 8px; border: 1px solid #ddd">${item.quantity}</td><td style="padding: 8px; border: 1px solid #ddd">${options.currency} $${(item.price * item.quantity).toFixed(2)}</td></tr>`
     )
     .join("");
 
@@ -200,7 +201,7 @@ export async function sendOrderConfirmationEmail(options: {
       ${emailLogo(siteUrl)}
       <h1 style="font-size: 20px; margin-bottom: 16px;">Order Confirmation</h1>
       <p>Thank you for your order. Your order <strong>${orderNumber}</strong> has been received.</p>
-      <p>Stripe payment ID: <strong>${orderId}</strong></p>
+      <p>Order ID: <strong>${orderId}</strong></p>
       <h2>Order summary</h2>
       <table style="border-collapse: collapse; width: 100%;">
         <thead>
@@ -216,7 +217,7 @@ export async function sendOrderConfirmationEmail(options: {
           ${itemRows}
         </tbody>
       </table>
-      <p style="margin-top: 24px;">Order total: <strong>$${orderTotal.toFixed(2)}</strong></p>
+      <p style="margin-top: 24px;">Order total: <strong>${options.currency} $${orderTotal.toFixed(2)}</strong></p>
       <p><a href="${trackingUrl}">Track your order</a></p>
       <p>If you have any questions, reply to this email.</p>
     </div>

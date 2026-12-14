@@ -27,6 +27,9 @@ type Order = {
   postalCode: string;
   paymentMethod: string;
   total: number;
+  currency: string;
+  exchangeRateUsed: string | null;
+  shippingProtectionAmount: number | null;
   status: string;
   trackingNumber: string | null;
   trackingCarrier: string | null;
@@ -287,6 +290,12 @@ export default function AdminOrderDetailPage() {
             </div>
           </div>
 
+          {order.status === "Inventory Review" && (
+            <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-950">
+              Payment received. Inventory was not deducted and automatic fulfillment was paused.
+              Check all items and adjust stock manually before fulfilling this order.
+            </p>
+          )}
           {/* Status */}
           <div className="rounded-xl border border-stone/20 bg-white p-6 shadow-sm">
             <h2 className="text-sm font-semibold text-ink font-display uppercase tracking-wide mb-4">Status</h2>
@@ -461,8 +470,8 @@ export default function AdminOrderDetailPage() {
                 <th className="text-left px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Size</th>
                 <th className="text-left px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Color</th>
                 <th className="text-right px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Qty</th>
-                <th className="text-right px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Price</th>
-                <th className="text-right px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Total</th>
+                <th className="text-right px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Price ({order.currency})</th>
+                <th className="text-right px-6 py-3 font-semibold text-stone font-display text-xs uppercase tracking-wider">Total ({order.currency})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
@@ -486,7 +495,7 @@ export default function AdminOrderDetailPage() {
               <tr className="bg-white">
                 <td colSpan={4} />
                 <td className="px-6 py-3 text-right text-sm text-stone font-body">Shipping Protection</td>
-                <td className="px-6 py-3 text-right font-medium text-ink font-body">{order.hasShippingProtection ? "$0.98" : "$0.00"}</td>
+                <td className="px-6 py-3 text-right font-medium text-ink font-body">{order.shippingProtectionAmount != null ? order.shippingProtectionAmount.toFixed(2) : order.hasShippingProtection ? "Included" : "0.00"}</td>
               </tr>
               <tr className="bg-white border-t border-stone/20">
                 <td colSpan={4} />
@@ -499,7 +508,12 @@ export default function AdminOrderDetailPage() {
 
         {/* Profit Breakdown */}
         {(() => {
-          const itemsWithCost = order.OrderItem.filter((item) => item.costPrice != null && item.costPrice > 0);
+          const rate = order.currency === "USD" ? 1 : Number(order.exchangeRateUsed);
+          if (!(rate > 0)) return <p>Profit unavailable without a conversion rate.</p>;
+          const costedItems = order.OrderItem.map(item => ({
+            ...item, costPrice: item.costPrice == null ? null : item.costPrice * rate,
+          }));
+          const itemsWithCost = costedItems.filter((item) => item.costPrice != null && item.costPrice > 0);
           const itemsWithoutCost = order.OrderItem.filter((item) => item.costPrice == null || item.costPrice <= 0);
           const knownProfit = itemsWithCost.reduce(
             (sum, item) => sum + (item.price - (item.costPrice ?? 0)) * item.quantity,
