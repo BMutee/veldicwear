@@ -12,7 +12,7 @@ async function testAuth() {
     process.exit(1);
   }
 
-  console.log('✓ API Key found:', process.env.CJ_API_KEY.substring(0, 20) + '...');
+  console.log('✓ CJ API key configured');
 
   const auth = new CJAuth();
 
@@ -22,7 +22,6 @@ async function testAuth() {
     if (!token) throw new Error('No token returned');
 
     console.log('✅ Access token obtained!');
-    console.log('   Open ID:', auth.openId);
 
     // Save openId to .env
     const envPath = path.join(__dirname, '..', '.env');
@@ -58,10 +57,7 @@ async function testAuth() {
     console.log('\n🎉 All tests passed!');
   } catch (error) {
     console.error('\n❌ Authentication failed!');
-    console.error('Error:', error.message);
-    if (error.response) {
-      console.error('API Response:', error.response.data);
-    }
+    if (error.response) console.error('HTTP status:', error.response.status);
     process.exit(1);
   }
 }

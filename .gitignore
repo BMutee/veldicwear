@@ -20,7 +20,14 @@ tmp/
 .cj-page.html
 .dev-server.log
 .ext-key-test.json
-tsc_verify*.txt
+tsc_*.txt
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+.mcp.local.json
 dev-server.err
 
 # Python bytecode caches

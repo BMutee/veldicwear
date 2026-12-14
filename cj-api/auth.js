@@ -58,13 +58,12 @@ class CJAuth {
         tokenExpiry = expiryTime - (5 * 60 * 1000);
 
         console.log('[CJ Auth] ✓ New token obtained');
-        console.log('[CJ Auth] openId:', openId);
         console.log('[CJ Auth] Expires:', new Date(tokenExpiry).toISOString());
         return accessToken;
       }
       throw new Error(`Auth failed: ${response.data.message}`);
     } catch (error) {
-      console.error('[CJ Auth] ✗ Error:', error.response?.data || error.message);
+      console.error('[CJ Auth] Authentication failed', error.response?.status ?? '');
       throw error;
     }
   }
@@ -93,7 +92,7 @@ class CJAuth {
       }
       throw new Error(`Refresh failed: ${response.data.message}`);
     } catch (error) {
-      console.error('[CJ Auth] ✗ Refresh error:', error.response?.data || error.message);
+      console.error('[CJ Auth] Refresh failed', error.response?.status ?? '');
       throw error;
     }
   }
